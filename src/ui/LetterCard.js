@@ -1,5 +1,6 @@
 import { EVENTS } from '../core/events.js';
 import { resolvePhotoSrc } from '../media/placeholderPhotos.js';
+import { clearSavedUserPhotos, compressImageFile, saveUserPhoto } from '../media/userPhotos.js';
 import { initialTree, giftBag } from '../core/play.js';
 import { renderWorkshop } from './WorkshopPage.js';
 import { keepsake } from './Keepsakes.js';
@@ -293,7 +294,10 @@ export class LetterCard {
         ${senderHtml}
         <div class="letter-photos">
           ${this._pinned?`<span class="pinned-badge">${keepsake('badge')}${this._pinned}</span>`:''}
-          <p class="letter-photos__label">${this._escape(strings.letter.photosEntryTitle)}</p>
+          <div class="letter-photos__head">
+            <p class="letter-photos__label">${this._escape(strings.letter.photosEntryTitle)}</p>
+            <button type="button" class="letter-upload-link" data-upload-photos>📷 上传我的照片</button>
+          </div>
           <div class="letter-photos__grid">${quickThumbs}</div>
         </div>
       </div>
@@ -304,32 +308,43 @@ export class LetterCard {
         this._bus.emit(EVENTS.ORNAMENT_SELECT, { index: Number(btn.dataset.photoIndex), source: 'letter' });
       });
     });
+    this._bodyEl.querySelector('[data-upload-photos]')?.addEventListener('click', () => {
+      this._promptUploadPhotos(null);
+    });
   }
 
   _renderAlbumPage() {
     const { photos } = this._config;
+    const hasUploaded = photos.some((p) => p._isUserUploaded);
     const cards = photos
       .map((photo, index) => {
         const src = resolvePhotoSrc(photo, index);
         const viewed = this._viewedIndices.has(index);
         return `
-          <button type="button" class="polaroid-tile ${viewed ? 'is-viewed' : ''}" data-photo-index="${index}">
-            <div class="polaroid-tile__frame">
-              <img src="${this._escape(src)}" alt="${this._escape(photo.title || `照片 ${index + 1}`)}" />
-              ${viewed ? '<span class="polaroid-tile__badge" aria-label="已翻阅">✓</span>' : ''}
-            </div>
-            <div class="polaroid-tile__meta">
-              <span class="polaroid-tile__title">${this._escape(photo.title || `回忆 ${index + 1}`)}</span>
-              <span class="polaroid-tile__date">${this._escape(photo.date || '')}</span>
-            </div>
-          </button>
+          <div class="polaroid-tile-wrap">
+            <button type="button" class="polaroid-tile ${viewed ? 'is-viewed' : ''}" data-photo-index="${index}">
+              <div class="polaroid-tile__frame">
+                <img src="${this._escape(src)}" alt="${this._escape(photo.title || `照片 ${index + 1}`)}" />
+                ${viewed ? '<span class="polaroid-tile__badge" aria-label="已翻阅">✓</span>' : ''}
+              </div>
+              <div class="polaroid-tile__meta">
+                <span class="polaroid-tile__title">${this._escape(photo.title || `回忆 ${index + 1}`)}</span>
+                <span class="polaroid-tile__date">${this._escape(photo.date || '')}</span>
+              </div>
+            </button>
+            <button type="button" class="polaroid-replace-btn" data-replace-index="${index}">📷 上传替换</button>
+          </div>
         `;
       })
       .join('');
 
     this._bodyEl.innerHTML = `
       <h2 class="book-chapter-title">时光相册</h2>
-      <p class="book-chapter-sub">已翻阅 ${this._viewedIndices.size} / ${photos.length} 枚挂件回忆，点击可查看原图与背面明信片。</p>
+      <p class="book-chapter-sub">已翻阅 ${this._viewedIndices.size} / ${photos.length} 枚挂件回忆，可点击查看大图，或上传自己的照片挂上 3D 水晶球（仅保存在你的设备本地）。</p>
+      <div class="album-upload-bar">
+        <button type="button" class="album-upload-btn" data-upload-photos>📷 上传我的照片（支持多选）</button>
+        ${hasUploaded ? '<button type="button" class="album-reset-btn" data-reset-photos>恢复默认</button>' : ''}
+      </div>
       <div class="polaroid-grid">${cards}</div>
     `;
 
@@ -338,6 +353,66 @@ export class LetterCard {
         this._bus.emit(EVENTS.ORNAMENT_SELECT, { index: Number(btn.dataset.photoIndex), source: 'album' });
       });
     });
+    this._bodyEl.querySelectorAll('[data-replace-index]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this._promptUploadPhotos(Number(btn.dataset.replaceIndex));
+      });
+    });
+    this._bodyEl.querySelector('[data-upload-photos]')?.addEventListener('click', () => {
+      this._promptUploadPhotos(null);
+    });
+    this._bodyEl.querySelector('[data-reset-photos]')?.addEventListener('click', () => {
+      clearSavedUserPhotos();
+      this._config.photos.forEach((p) => {
+        if (p._isUserUploaded) {
+          p.src = p._origSrc || '';
+          p._isUserUploaded = false;
+        }
+      });
+      this._bus.emit(EVENTS.CONFIG_UPDATED, this._config);
+      this._bus.emit(EVENTS.NOTICE, '已恢复默认占位卡片');
+    });
+  }
+
+  _promptUploadPhotos(targetIndex) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.multiple = targetIndex === null;
+    input.onchange = async () => {
+      const files = Array.from(input.files || []);
+      if (!files.length) return;
+      const totalSlots = this._config.photos?.length || 0;
+      if (!totalSlots) return;
+
+      let uploadedCount = 0;
+      const startSlot =
+        targetIndex !== null
+          ? targetIndex
+          : Math.max(0, this._config.photos.findIndex((p) => !p._isUserUploaded && !p.src));
+
+      for (let i = 0; i < files.length && i < totalSlots; i += 1) {
+        const slot = targetIndex !== null ? targetIndex : (startSlot + i) % totalSlots;
+        try {
+          const dataUrl = await compressImageFile(files[i]);
+          const photo = this._config.photos[slot];
+          if (!photo) continue;
+          photo._origSrc = photo._origSrc ?? photo.src ?? '';
+          photo.src = dataUrl;
+          photo._isUserUploaded = true;
+          saveUserPhoto(slot, dataUrl);
+          uploadedCount += 1;
+        } catch {
+          // skip unreadable file
+        }
+      }
+
+      if (uploadedCount > 0) {
+        this._bus.emit(EVENTS.CONFIG_UPDATED, this._config);
+        this._bus.emit(EVENTS.NOTICE, `已上传 ${uploadedCount} 张照片并挂上 3D 水晶球 ✨`);
+      }
+    };
+    input.click();
   }
 
   _renderWondersPage() {

@@ -1,5 +1,6 @@
 import { EVENTS } from '../core/events.js';
 import { CARD_STATES } from '../core/CardStateMachine.js';
+import { compressImageFile, saveUserPhoto } from '../media/userPhotos.js';
 
 /**
  * 照片金光翻牌模态框（原生 <dialog> + 严格零闪图 5 态流转）
@@ -78,6 +79,7 @@ export class PhotoFlipModal {
           </div>
 
           <footer class="photo-modal-footer">
+            <button type="button" class="ctrl-btn" data-action="upload-replace">📷 上传替换这张照片</button>
             <button type="button" class="ctrl-btn photo-flip-toggle is-hidden" data-action="flip">${this._escape(photoModal.flipToBack)}</button>
             <button type="button" class="ctrl-btn" data-action="toggle-film">暖冬胶片质感</button>
             <button type="button" class="ctrl-btn" data-action="stamp-memory">❄ 盖上珍藏雪印</button>
@@ -115,6 +117,29 @@ export class PhotoFlipModal {
     this._prevBtn?.addEventListener('click', () => this._step(-1));
     this._nextBtn?.addEventListener('click', () => this._step(1));
     this._flipBtn?.addEventListener('click', () => this._toggleBackFace());
+    this._el.querySelector('[data-action="upload-replace"]')?.addEventListener('click', () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        const photo = this._config.photos?.[this._currentIndex];
+        if (!photo) return;
+        try {
+          const dataUrl = await compressImageFile(file);
+          photo._origSrc = photo._origSrc ?? photo.src ?? '';
+          photo.src = dataUrl;
+          photo._isUserUploaded = true;
+          saveUserPhoto(this._currentIndex, dataUrl);
+          this._bus.emit(EVENTS.CONFIG_UPDATED, this._config);
+          this._bus.emit(EVENTS.NOTICE, '已替换照片并同步到 3D 水晶球 ✨');
+        } catch {
+          this._bus.emit(EVENTS.NOTICE, '图片读取失败，请换一张试试');
+        }
+      };
+      input.click();
+    });
     this._filmBtn?.addEventListener('click', () => {
       this._filmFilter = !this._filmFilter;
       this._imgEl?.classList.toggle('is-warm-film', this._filmFilter);

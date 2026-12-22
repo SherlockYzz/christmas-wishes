@@ -459,7 +459,96 @@ function drawStar(ctx, cx, cy, spikes, outerR, innerR, color) {
   ctx.shadowBlur = 0;
 }
 
+export function getTextPlaceholderDataUrl(index = 0, mainText = '', subText = '', title = '') {
+  const key = `text:${index}:${mainText}:${subText}:${title}`;
+  if (cache.has(key)) return cache.get(key);
+
+  const spec = PLACEHOLDER_PALETTES[index % PLACEHOLDER_PALETTES.length];
+  const canvas = document.createElement('canvas');
+  canvas.width = 900;
+  canvas.height = 720;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  const w = canvas.width;
+  const h = canvas.height;
+
+  // 1. 深色冬夜渐变底色
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, spec.bgTop);
+  bg.addColorStop(0.55, spec.bgMid);
+  bg.addColorStop(1, spec.bgBottom);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // 2. 中央柔和暖金光晕
+  const rad = ctx.createRadialGradient(w * 0.5, h * 0.46, 20, w * 0.5, h * 0.46, w * 0.55);
+  rad.addColorStop(0, 'rgba(255, 224, 156, 0.24)');
+  rad.addColorStop(0.55, 'rgba(216, 175, 102, 0.08)');
+  rad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = rad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 3. 轻柔飘雪星点
+  for (let i = 0; i < 42; i += 1) {
+    const sx = ((i * 173 + index * 59) % 940) / 940 * w;
+    const sy = ((i * 229 + index * 37) % 860) / 860 * h;
+    const sr = 1.2 + (i % 3) * 0.9;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 246, 220, 0.58)' : 'rgba(255, 255, 255, 0.34)';
+    ctx.fill();
+  }
+
+  // 4. 双层细金画框
+  const pad = 38;
+  ctx.strokeStyle = 'rgba(241, 220, 167, 0.48)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
+  ctx.strokeStyle = 'rgba(241, 220, 167, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pad + 10, pad + 10, w - (pad + 10) * 2, h - (pad + 10) * 2);
+
+  // 5. 顶部小雪花装饰
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(255, 222, 150, 0.85)';
+  ctx.font = '400 42px Georgia, serif';
+  ctx.fillText('❄', w * 0.5, h * 0.24);
+
+  // 6. 主提示文字
+  ctx.fillStyle = '#fff5dc';
+  ctx.font = '600 54px "PingFang SC", "Microsoft YaHei", "Songti SC", sans-serif';
+  ctx.fillText(mainText || '不好意思，我没你照片', w * 0.5, h * 0.46);
+
+  // 7. 副提示文字（引导上传）
+  if (subText) {
+    ctx.fillStyle = 'rgba(247, 221, 160, 0.92)';
+    ctx.font = '400 32px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText(subText, w * 0.5, h * 0.60);
+  }
+
+  // 8. 底部标题印记
+  if (title) {
+    ctx.fillStyle = 'rgba(250, 236, 200, 0.62)';
+    ctx.font = '500 24px "Songti SC", "STSong", "SimSun", Georgia, serif';
+    ctx.fillText(`— ${title} —`, w * 0.5, h * 0.84);
+  }
+
+  const url = canvas.toDataURL('image/png');
+  cache.set(key, url);
+  return url;
+}
+
 export function resolvePhotoSrc(photo, index) {
   if (photo && photo.src) return photo.src;
+  if (photo && photo.placeholderText) {
+    return getTextPlaceholderDataUrl(
+      index,
+      photo.placeholderText,
+      photo.placeholderSubtext || '',
+      photo.title || ''
+    );
+  }
   return getPlaceholderPhotoDataUrl(index, photo?.title || '');
 }

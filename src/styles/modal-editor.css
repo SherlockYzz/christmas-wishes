@@ -1630,3 +1630,103 @@
     font-size: 1.25rem;
   }
 }
+
+
+/* ── 用户自定义上传照片入口样式 ── */
+.letter-photos__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.letter-photos__head .letter-photos__label {
+  margin-bottom: 0;
+}
+
+.letter-upload-link {
+  appearance: none;
+  border: 1px solid rgba(158, 124, 62, 0.45);
+  background: rgba(158, 124, 62, 0.12);
+  color: #5c4218;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.letter-upload-link:hover {
+  background: rgba(158, 124, 62, 0.24);
+  transform: translateY(-1px);
+}
+
+.album-upload-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.album-upload-btn {
+  appearance: none;
+  border: 1px solid rgba(142, 36, 32, 0.45);
+  background: linear-gradient(135deg, #8f1d20, #6f1518);
+  color: #f9e7be;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(111, 21, 24, 0.22);
+  transition: filter 0.2s ease, transform 0.15s ease;
+}
+
+.album-upload-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.album-reset-btn {
+  appearance: none;
+  border: 1px solid rgba(158, 124, 62, 0.4);
+  background: transparent;
+  color: var(--paper-subtle);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.album-reset-btn:hover {
+  background: rgba(158, 124, 62, 0.12);
+}
+
+.polaroid-tile-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.polaroid-replace-btn {
+  appearance: none;
+  border: 1px solid rgba(158, 124, 62, 0.35);
+  background: rgba(158, 124, 62, 0.08);
+  color: #5c4218;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+
+.polaroid-replace-btn:hover {
+  background: rgba(158, 124, 62, 0.2);
+}

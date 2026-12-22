@@ -13,6 +13,7 @@ import { PhotoFlipModal } from './ui/PhotoFlipModal.js';
 import { LocalEditorPanel } from './ui/LocalEditorPanel.js';
 import { AudioManager } from './media/AudioManager.js';
 import { ImagePreloader } from './media/ImagePreloader.js';
+import { applySavedUserPhotosToConfig } from './media/userPhotos.js';
 import { SceneManager } from './scene/SceneManager.js';
 
 /**
@@ -96,7 +97,7 @@ function mountGlobalParallax() {
 
 async function bootstrap() {
   const remotePreset = await loadRemoteCardPreset();
-  const config = resolveCardConfig(window.location.search, remotePreset);
+  const config = applySavedUserPhotosToConfig(resolveCardConfig(window.location.search, remotePreset));
   document.title = `${config.meta.year} · ${config.strings.pageTitle}`;
   const topbarYearEl = document.getElementById('topbar-year-label');
   if (topbarYearEl) topbarYearEl.textContent = `CHRISTMAS · ${config.meta.year}`;
