@@ -96,11 +96,51 @@ export const DEFAULT_CARD_CONFIG = {
 };
 
 /**
- * 合并默认配置、全局注入配置（用于导出单文件 HTML）与 URL 查询参数
- * 支持 URL 参数示例：?to=小明&from=折木柯南&year=2026&theme=pineGold&edit=1
+ * 若 URL 带有专属短码 ?c=<code >（仅允许字母/数字/_/-，长度 4~32），
+ * 从同源 ./cards/<code>.json 拉取该收件人的专属配置（不进入公开仓库）。
  */
-export function resolveCardConfig(search = window.location.search) {
-  const injected = window.__CHRISTMAS_CARD_CONFIG__ || {};
+export async function loadRemoteCardPreset(search = window.location.search) {
+  const params = new URLSearchParams(search);
+  const code = (params.get('c') || '').trim();
+  if (!/^[a-zA-Z0-9_-]{4,32}$/.test(code)) return null;
+  try {
+    const res = await fetch(`./cards/${code}.json`, { cache: 'no-cache' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 合并默认配置、全局注入配置（用于导出单文件 HTML）、远程专属短码配置与 URL 查询参数
+ * 支持 URL 参数示例：?c=专属短码 或 ?to=小明&from=折木柯南&year=2026&theme=pineGold&edit=1
+ */
+export function resolveCardConfig(search = window.location.search, remotePreset = null) {
+  const injected = {
+    ...(window.__CHRISTMAS_CARD_CONFIG__ || {}),
+    ...(remotePreset || {}),
+    meta: {
+      ...((window.__CHRISTMAS_CARD_CONFIG__ && window.__CHRISTMAS_CARD_CONFIG__.meta) || {}),
+      ...((remotePreset && remotePreset.meta) || {}),
+    },
+    messages: {
+      ...((window.__CHRISTMAS_CARD_CONFIG__ && window.__CHRISTMAS_CARD_CONFIG__.messages) || {}),
+      ...((remotePreset && remotePreset.messages) || {}),
+    },
+    media: {
+      ...((window.__CHRISTMAS_CARD_CONFIG__ && window.__CHRISTMAS_CARD_CONFIG__.media) || {}),
+      ...((remotePreset && remotePreset.media) || {}),
+    },
+    strings: {
+      ...((window.__CHRISTMAS_CARD_CONFIG__ && window.__CHRISTMAS_CARD_CONFIG__.strings) || {}),
+      ...((remotePreset && remotePreset.strings) || {}),
+    },
+  };
+  if (Array.isArray(remotePreset?.photos)) {
+    injected.photos = remotePreset.photos;
+  }
   const params = new URLSearchParams(search);
 
   const merged = {

@@ -2,6 +2,7 @@
 node_modules/
 dist/
 /public/game/
+/public/cards/
 preview.html
 
 # OS & Editor

@@ -1,5 +1,5 @@
 import '@fontsource/great-vibes/latin-400.css';
-import { resolveCardConfig } from './config/cardConfig.js';
+import { loadRemoteCardPreset, resolveCardConfig } from './config/cardConfig.js';
 import { EVENTS } from './core/events.js';
 import { EventBus } from './core/EventBus.js';
 import { CardStateMachine, CARD_STATES } from './core/CardStateMachine.js';
@@ -94,8 +94,9 @@ function mountGlobalParallax() {
   });
 }
 
-function bootstrap() {
-  const config = resolveCardConfig();
+async function bootstrap() {
+  const remotePreset = await loadRemoteCardPreset();
+  const config = resolveCardConfig(window.location.search, remotePreset);
   document.title = `${config.meta.year} · ${config.strings.pageTitle}`;
   const topbarYearEl = document.getElementById('topbar-year-label');
   if (topbarYearEl) topbarYearEl.textContent = `CHRISTMAS · ${config.meta.year}`;
