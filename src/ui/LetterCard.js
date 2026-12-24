@@ -1,6 +1,6 @@
 import { EVENTS } from '../core/events.js';
 import { resolvePhotoSrc } from '../media/placeholderPhotos.js';
-import { clearSavedUserPhotos, compressImageFile, saveUserPhoto } from '../media/userPhotos.js';
+import { compressImageFile, resetUserPhotos, uploadUserPhoto } from '../media/userPhotos.js';
 import { initialTree, giftBag } from '../core/play.js';
 import { renderWorkshop } from './WorkshopPage.js';
 import { keepsake } from './Keepsakes.js';
@@ -340,7 +340,7 @@ export class LetterCard {
 
     this._bodyEl.innerHTML = `
       <h2 class="book-chapter-title">时光相册</h2>
-      <p class="book-chapter-sub">已翻阅 ${this._viewedIndices.size} / ${photos.length} 枚挂件回忆，可点击查看大图，或上传自己的照片挂上 3D 水晶球（仅保存在你的设备本地）。</p>
+      <p class="book-chapter-sub">已翻阅 ${this._viewedIndices.size} / ${photos.length} 枚挂件回忆，可点击查看大图，或上传自己的照片同步保存到云端并挂上 3D 水晶球。</p>
       <div class="album-upload-bar">
         <button type="button" class="album-upload-btn" data-upload-photos>📷 上传我的照片（支持多选）</button>
         ${hasUploaded ? '<button type="button" class="album-reset-btn" data-reset-photos>恢复默认</button>' : ''}
@@ -361,8 +361,8 @@ export class LetterCard {
     this._bodyEl.querySelector('[data-upload-photos]')?.addEventListener('click', () => {
       this._promptUploadPhotos(null);
     });
-    this._bodyEl.querySelector('[data-reset-photos]')?.addEventListener('click', () => {
-      clearSavedUserPhotos();
+    this._bodyEl.querySelector('[data-reset-photos]')?.addEventListener('click', async () => {
+      await resetUserPhotos();
       this._config.photos.forEach((p) => {
         if (p._isUserUploaded) {
           p.src = p._origSrc || '';
@@ -385,7 +385,9 @@ export class LetterCard {
       const totalSlots = this._config.photos?.length || 0;
       if (!totalSlots) return;
 
+      this._bus.emit(EVENTS.NOTICE, '正在上传照片到云端…');
       let uploadedCount = 0;
+      let anySynced = false;
       const startSlot =
         targetIndex !== null
           ? targetIndex
@@ -397,10 +399,11 @@ export class LetterCard {
           const dataUrl = await compressImageFile(files[i]);
           const photo = this._config.photos[slot];
           if (!photo) continue;
-          photo._origSrc = photo._origSrc ?? photo.src ?? '';
-          photo.src = dataUrl;
+          const result = await uploadUserPhoto(slot, dataUrl);
+          photo._origSrc = photo._origSrc ?? (photo.src && !String(photo.src).includes('/uploads/') ? photo.src : '');
+          photo.src = result.url;
           photo._isUserUploaded = true;
-          saveUserPhoto(slot, dataUrl);
+          if (result.synced) anySynced = true;
           uploadedCount += 1;
         } catch {
           // skip unreadable file
@@ -409,7 +412,12 @@ export class LetterCard {
 
       if (uploadedCount > 0) {
         this._bus.emit(EVENTS.CONFIG_UPDATED, this._config);
-        this._bus.emit(EVENTS.NOTICE, `已上传 ${uploadedCount} 张照片并挂上 3D 水晶球 ✨`);
+        this._bus.emit(
+          EVENTS.NOTICE,
+          anySynced
+            ? `已上传 ${uploadedCount} 张照片至云端并挂上 3D 水晶球 ✨`
+            : `已上传 ${uploadedCount} 张照片并挂上 3D 水晶球 ✨`
+        );
       }
     };
     input.click();

@@ -1,10 +1,14 @@
 /**
- * 用户本地自定义上传照片工具（前端压缩 + localStorage 按短码隔离持久化）
- * 所有上传的照片仅保存在访问者自己的浏览器本地，不上传服务器，兼顾速度与隐私。
+ * 用户自定义上传照片工具（前端压缩 + 云服务器持久化同步，无后端时优雅降级为 localStorage）
  */
 
+export function getCardCode(search = window.location.search) {
+  const code = (new URLSearchParams(search).get('c') || '').trim();
+  return /^[a-zA-Z0-9_-]{4,32}$/.test(code) ? code : '';
+}
+
 function getStorageKey(search = window.location.search) {
-  const code = (new URLSearchParams(search).get('c') || 'default').trim();
+  const code = getCardCode(search) || 'default';
   return `christmas_user_photos_${code}`;
 }
 
@@ -39,8 +43,55 @@ export function clearSavedUserPhotos(search = window.location.search) {
 }
 
 /**
+ * 上传压缩后的图片到云服务器（仅当访问专属短码 ?c=<code> 且后端在线时生效）。
+ * 成功返回 { synced: true, url }；若处于纯静态托管环境则自动降级返回 { synced: false, url: dataUrl }。
+ */
+export async function uploadUserPhoto(index, dataUrl, search = window.location.search) {
+  const code = getCardCode(search);
+  if (code) {
+    try {
+      const res = await fetch('./api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, slot: index, dataUrl }),
+      });
+      if (res.ok) {
+        const payload = await res.json();
+        if (payload?.ok && payload?.url) {
+          clearSavedUserPhotos(search);
+          return { synced: true, url: payload.url };
+        }
+      }
+    } catch {
+      // fallback to localStorage on static hosting
+    }
+  }
+  saveUserPhoto(index, dataUrl, search);
+  return { synced: false, url: dataUrl };
+}
+
+/**
+ * 清除云端（如有）与本地保存的上传照片。
+ */
+export async function resetUserPhotos(search = window.location.search) {
+  clearSavedUserPhotos(search);
+  const code = getCardCode(search);
+  if (!code) return false;
+  try {
+    const res = await fetch('./api/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * 将用户选择的本地图片等比压缩至最大边 1280px 的 JPEG DataURL，
- * 既保持高清观感，又确保能顺畅存入 localStorage。
+ * 兼顾高清观感与秒传体积（通常 100~220 KB）。
  */
 export function compressImageFile(file, maxSide = 1280, quality = 0.86) {
   return new Promise((resolve, reject) => {
@@ -75,9 +126,15 @@ export function compressImageFile(file, maxSide = 1280, quality = 0.86) {
 }
 
 export function applySavedUserPhotosToConfig(config, search = window.location.search) {
-  const saved = loadSavedUserPhotos(search);
   if (!config?.photos || !Array.isArray(config.photos)) return config;
+  const saved = loadSavedUserPhotos(search);
   config.photos.forEach((photo, idx) => {
+    // 若云端 JSON 已经有上传过的照片 URL，优先显示云端最新照片并标记可恢复默认
+    if (photo.src && String(photo.src).includes('/uploads/')) {
+      photo._origSrc = '';
+      photo._isUserUploaded = true;
+      return;
+    }
     const dataUrl = saved[String(idx)];
     if (dataUrl) {
       photo._origSrc = photo._origSrc ?? photo.src ?? '';

@@ -1,6 +1,6 @@
 import { EVENTS } from '../core/events.js';
 import { CARD_STATES } from '../core/CardStateMachine.js';
-import { compressImageFile, saveUserPhoto } from '../media/userPhotos.js';
+import { compressImageFile, uploadUserPhoto } from '../media/userPhotos.js';
 
 /**
  * 照片金光翻牌模态框（原生 <dialog> + 严格零闪图 5 态流转）
@@ -127,13 +127,17 @@ export class PhotoFlipModal {
         const photo = this._config.photos?.[this._currentIndex];
         if (!photo) return;
         try {
+          this._bus.emit(EVENTS.NOTICE, '正在上传照片到云端…');
           const dataUrl = await compressImageFile(file);
-          photo._origSrc = photo._origSrc ?? photo.src ?? '';
-          photo.src = dataUrl;
+          const result = await uploadUserPhoto(this._currentIndex, dataUrl);
+          photo._origSrc = photo._origSrc ?? (photo.src && !String(photo.src).includes('/uploads/') ? photo.src : '');
+          photo.src = result.url;
           photo._isUserUploaded = true;
-          saveUserPhoto(this._currentIndex, dataUrl);
           this._bus.emit(EVENTS.CONFIG_UPDATED, this._config);
-          this._bus.emit(EVENTS.NOTICE, '已替换照片并同步到 3D 水晶球 ✨');
+          this._bus.emit(
+            EVENTS.NOTICE,
+            result.synced ? '照片已保存到云端并同步到 3D 水晶球 ✨' : '已替换照片并同步到 3D 水晶球 ✨'
+          );
         } catch {
           this._bus.emit(EVENTS.NOTICE, '图片读取失败，请换一张试试');
         }
